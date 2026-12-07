@@ -1,0 +1,8 @@
+terraform-provider-upbeat
+dist/
+coverage.out
+.DS_Store
+.terraform/
+*.tfstate
+*.tfstate.*
+.terraform.lock.hcl
