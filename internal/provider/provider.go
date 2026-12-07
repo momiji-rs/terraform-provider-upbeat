@@ -118,5 +118,8 @@ func (p *UpbeatProvider) Resources(_ context.Context) []func() resource.Resource
 }
 
 func (p *UpbeatProvider) DataSources(_ context.Context) []func() datasource.DataSource {
-	return nil
+	return []func() datasource.DataSource{
+		NewMonitorDataSource,
+		NewIncidentsDataSource,
+	}
 }
