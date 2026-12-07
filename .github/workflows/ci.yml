@@ -13,8 +13,10 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: stable
-      - uses: opentofu/setup-opentofu@v1
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
       - name: Vet and test
         run: |
           go vet ./...
-          TF_ACC=1 TF_ACC_TERRAFORM_PATH="$(which tofu)" go test -v -race -cover ./...
+          TF_ACC=1 go test -v -race -cover ./...
