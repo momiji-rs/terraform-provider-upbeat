@@ -26,3 +26,15 @@ resource "upbeat_monitor" "postgres" {
   interval_secs = 15
   paused        = true
 }
+
+resource "upbeat_monitor" "backup" {
+  id               = "nightly-backup"
+  name             = "Nightly Backup Cronjob"
+  group            = "jobs"
+  tags             = ["cron", "push"]
+  target_type      = "push"
+  push_token       = var.backup_push_token
+  grace_secs       = 120
+  interval_secs    = 86400
+  confirm_failures = 1
+}

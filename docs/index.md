@@ -7,7 +7,7 @@ description: |-
 
 # upbeat Provider
 
-The `upbeat` provider allows you to declaratively manage HTTP(S)/TCP uptime monitors and outbound notification channels (`webhook`, `telegram`, `discord`, `slack`) against an `upbeat` v0.3.0+ REST API server using Terraform or OpenTofu.
+The `upbeat` provider allows you to declaratively manage HTTP(S)/TCP/Push uptime monitors, outbound notification channels (`webhook`, `telegram`, `discord`, `slack`), scheduled maintenance windows, and inspect incidents against an `upbeat` v0.5.0+ REST API server using Terraform or OpenTofu.
 
 ## Example Usage
 
@@ -16,7 +16,7 @@ terraform {
   required_providers {
     upbeat = {
       source  = "momiji-rs/upbeat"
-      version = "~> 0.1"
+      version = "~> 0.2"
     }
   }
 }

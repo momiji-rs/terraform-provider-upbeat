@@ -2,12 +2,12 @@
 page_title: "upbeat_monitor Resource - upbeat"
 subcategory: ""
 description: |-
-  Manages an HTTP(S) or TCP uptime monitor in upbeat.
+  Manages an HTTP(S), TCP, or passive Push uptime monitor in upbeat.
 ---
 
 # upbeat_monitor (Resource)
 
-Manages an HTTP(S) or TCP uptime monitor in `upbeat`.
+Manages an HTTP(S), TCP, or passive Push heartbeat monitor in `upbeat`.
 
 ## Example Usage
 
@@ -30,6 +30,18 @@ resource "upbeat_monitor" "web" {
   confirm_failures    = 2
   confirm_recoveries  = 1
 }
+
+resource "upbeat_monitor" "backup" {
+  id               = "nightly-backup"
+  name             = "Nightly Backup Cronjob"
+  group            = "jobs"
+  tags             = ["cron", "push"]
+  target_type      = "push"
+  push_token       = var.backup_push_token
+  grace_secs       = 120
+  interval_secs    = 86400
+  confirm_failures = 1
+}
 ```
 
 ## Schema
@@ -37,7 +49,7 @@ resource "upbeat_monitor" "web" {
 ### Required
 
 - `id` (String) Stable unique monitor identifier. Changing this forces replacement.
-- `target_type` (String) Probe type: `http` or `tcp`.
+- `target_type` (String) Probe type: `http`, `tcp`, or `push`.
 
 ### Optional
 
@@ -50,6 +62,7 @@ resource "upbeat_monitor" "web" {
 - `expected_status_max` (Number) Maximum acceptable HTTP status code (default `299`).
 - `expected_status_min` (Number) Minimum acceptable HTTP status code (default `200`).
 - `follow_redirects` (Boolean) Whether HTTP probes follow 3xx redirects (default `true`).
+- `grace_secs` (Number) Extra grace seconds beyond `interval_secs` before marking a `push` monitor overdue (default `60`).
 - `group` (String) Optional logical group name.
 - `headers` (Map of String) Custom HTTP request headers.
 - `host` (String) TCP target hostname or IP (required when `target_type = "tcp"`).
@@ -58,6 +71,7 @@ resource "upbeat_monitor" "web" {
 - `name` (String) Human-readable monitor name (defaults to `id`).
 - `paused` (Boolean) Pause scheduling for this monitor (default `false`).
 - `port` (Number) TCP target port (required when `target_type = "tcp"`).
+- `push_token` (String, Sensitive) Secret push token identifying a passive heartbeat monitor (required when `target_type = "push"`).
 - `retry_interval_secs` (Number) Shorter retry interval in seconds while confirming failures.
 - `tags` (Set of String) Tags attached to the monitor.
 - `timeout_ms` (Number) Probe timeout in milliseconds (default `5000`).

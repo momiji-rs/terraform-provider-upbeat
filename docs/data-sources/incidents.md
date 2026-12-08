@@ -25,4 +25,4 @@ data "upbeat_incidents" "active" {
 
 ### Read-Only
 
-- `incidents` (Attributes List) Matching incidents ordered newest-first, each containing `id`, `monitor_id`, `state`, `opened_at`, `resolved_at`, `failure_count`, `error_class`, and `last_error`.
+- `incidents` (Attributes List) Matching incidents ordered newest-first, each containing `id`, `monitor_id`, `state`, `opened_at`, `resolved_at`, `failure_count`, `error_class`, `last_error`, `title`, and `severity`.

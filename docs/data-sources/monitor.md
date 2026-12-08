@@ -25,4 +25,4 @@ data "upbeat_monitor" "web" {
 
 ### Read-Only
 
-All monitor attributes (`name`, `group`, `tags`, `target_type`, `url`, `method`, `headers`, `body`, `expected_status_min`, `expected_status_max`, `follow_redirects`, `body_contains`, `body_not_contains`, `tls_warn_days`, `host`, `port`, `interval_secs`, `retry_interval_secs`, `timeout_ms`, `degraded_latency_ms`, `confirm_failures`, `confirm_recoveries`, `paused`).
+All monitor attributes (`name`, `group`, `tags`, `target_type`, `url`, `method`, `headers`, `body`, `expected_status_min`, `expected_status_max`, `follow_redirects`, `body_contains`, `body_not_contains`, `tls_warn_days`, `host`, `port`, `push_token`, `grace_secs`, `interval_secs`, `retry_interval_secs`, `timeout_ms`, `degraded_latency_ms`, `confirm_failures`, `confirm_recoveries`, `paused`).
