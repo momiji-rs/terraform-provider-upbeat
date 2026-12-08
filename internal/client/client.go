@@ -41,6 +41,8 @@ type MonitorTarget struct {
 	TLSWarnDays       *int64            `json:"tls_warn_days,omitempty"`
 	Host              string            `json:"host,omitempty"`
 	Port              *int64            `json:"port,omitempty"`
+	Token             string            `json:"token,omitempty"`
+	GraceSecs         *int64            `json:"grace_secs,omitempty"`
 }
 
 // MonitorSpec mirrors upbeat's MonitorSpec payload.
@@ -89,9 +91,24 @@ type Incident struct {
 	FailureCount int64   `json:"failure_count"`
 	ErrorClass   *string `json:"error_class,omitempty"`
 	LastError    *string `json:"last_error,omitempty"`
+	Title        *string `json:"title,omitempty"`
+	Severity     *string `json:"severity,omitempty"`
 }
 
-// Client communicates with an upbeat v0.3.0 REST API server.
+// MaintenanceWindow mirrors upbeat's MaintenanceWindow payload.
+type MaintenanceWindow struct {
+	ID               string   `json:"id"`
+	Title            string   `json:"title"`
+	Description      string   `json:"description"`
+	Status           string   `json:"status"`
+	AffectedMonitors []string `json:"affected_monitors"`
+	ScheduledStart   string   `json:"scheduled_start"`
+	ScheduledEnd     string   `json:"scheduled_end"`
+	CreatedAt        string   `json:"created_at,omitempty"`
+	UpdatedAt        string   `json:"updated_at,omitempty"`
+}
+
+// Client communicates with an upbeat v0.5.0 REST API server.
 type Client struct {
 	baseURL    string
 	apiToken   string
@@ -201,6 +218,58 @@ func (c *Client) ListIncidents(ctx context.Context, includeResolved bool) ([]Inc
 		return nil, err
 	}
 	return out, nil
+}
+
+// CreateMaintenance creates a maintenance window via POST /api/v1/maintenances.
+func (c *Client) CreateMaintenance(ctx context.Context, m MaintenanceWindow) (*MaintenanceWindow, error) {
+	if m.AffectedMonitors == nil {
+		m.AffectedMonitors = []string{}
+	}
+	var out MaintenanceWindow
+	if err := c.doJSON(ctx, http.MethodPost, "/api/v1/maintenances", m, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ListMaintenances lists all maintenance windows via GET /api/v1/maintenances.
+func (c *Client) ListMaintenances(ctx context.Context) ([]MaintenanceWindow, error) {
+	var out []MaintenanceWindow
+	if err := c.doJSON(ctx, http.MethodGet, "/api/v1/maintenances", nil, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// GetMaintenance fetches a maintenance window by ID via ListMaintenances.
+func (c *Client) GetMaintenance(ctx context.Context, id string) (*MaintenanceWindow, error) {
+	list, err := c.ListMaintenances(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for i := range list {
+		if list[i].ID == id {
+			return &list[i], nil
+		}
+	}
+	return nil, ErrNotFound
+}
+
+// UpdateMaintenance updates a maintenance window via PUT /api/v1/maintenances/{id}.
+func (c *Client) UpdateMaintenance(ctx context.Context, m MaintenanceWindow) (*MaintenanceWindow, error) {
+	if m.AffectedMonitors == nil {
+		m.AffectedMonitors = []string{}
+	}
+	var out MaintenanceWindow
+	if err := c.doJSON(ctx, http.MethodPut, "/api/v1/maintenances/"+url.PathEscape(m.ID), m, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// DeleteMaintenance deletes a maintenance window via DELETE /api/v1/maintenances/{id}.
+func (c *Client) DeleteMaintenance(ctx context.Context, id string) error {
+	return c.doJSON(ctx, http.MethodDelete, "/api/v1/maintenances/"+url.PathEscape(id), nil, nil)
 }
 
 func (c *Client) doJSON(ctx context.Context, method, path string, reqBody any, respBody any) error {

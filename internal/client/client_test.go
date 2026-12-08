@@ -102,7 +102,33 @@ func TestClientMonitorChannelAndIncidentOperations(t *testing.T) {
 				State:        "open",
 				OpenedAt:     "2026-12-07T00:00:00Z",
 				FailureCount: 2,
+				Title:        strPtr("Latency Spike"),
+				Severity:     strPtr("major"),
 			}})
+		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/maintenances":
+			var mw MaintenanceWindow
+			_ = json.NewDecoder(r.Body).Decode(&mw)
+			mw.CreatedAt = "2026-12-08T00:00:00Z"
+			mw.UpdatedAt = "2026-12-08T00:00:00Z"
+			w.WriteHeader(http.StatusCreated)
+			_ = json.NewEncoder(w).Encode(mw)
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/maintenances":
+			_ = json.NewEncoder(w).Encode([]MaintenanceWindow{{
+				ID:               "maint-1",
+				Title:            "DB Upgrade",
+				Description:      "Rolling upgrade",
+				Status:           "scheduled",
+				AffectedMonitors: []string{"web"},
+				ScheduledStart:   "2026-12-10T04:00:00Z",
+				ScheduledEnd:     "2026-12-10T05:00:00Z",
+			}})
+		case r.Method == http.MethodPut && r.URL.Path == "/api/v1/maintenances/maint-1":
+			var mw MaintenanceWindow
+			_ = json.NewDecoder(r.Body).Decode(&mw)
+			mw.UpdatedAt = "2026-12-08T01:00:00Z"
+			_ = json.NewEncoder(w).Encode(mw)
+		case r.Method == http.MethodDelete && r.URL.Path == "/api/v1/maintenances/maint-1":
+			w.WriteHeader(http.StatusNoContent)
 		default:
 			w.WriteHeader(http.StatusBadRequest)
 			_, _ = w.Write([]byte(`{"error":"bad request"}`))
@@ -185,11 +211,60 @@ func TestClientMonitorChannelAndIncidentOperations(t *testing.T) {
 		t.Fatalf("DeleteNotificationChannel: %v", err)
 	}
 
-	// Incidents & APIError handling
+	// Push Monitor serialization
+	pushSpec := MonitorSpec{
+		ID:   "cron",
+		Name: "Nightly Backup",
+		Target: MonitorTarget{
+			Type:      "push",
+			Token:     "tok-cron",
+			GraceSecs: int64Ptr(120),
+		},
+		IntervalSecs:      86400,
+		TimeoutMs:         5000,
+		ConfirmFailures:   1,
+		ConfirmRecoveries: 1,
+	}
+	createdPush, err := c.CreateMonitor(ctx, pushSpec)
+	if err != nil || createdPush.Target.Type != "push" || createdPush.Target.Token != "tok-cron" {
+		t.Fatalf("CreateMonitor push: %v, %+v", err, createdPush)
+	}
+
+	// Incidents & Maintenance CRUD
 	incs, err := c.ListIncidents(ctx, true)
-	if err != nil || len(incs) != 1 || incs[0].ID != 1 {
+	if err != nil || len(incs) != 1 || incs[0].ID != 1 || *incs[0].Title != "Latency Spike" {
 		t.Fatalf("ListIncidents: %v, %+v", err, incs)
 	}
+
+	mw, err := c.CreateMaintenance(ctx, MaintenanceWindow{
+		ID:               "maint-1",
+		Title:            "DB Upgrade",
+		Description:      "Rolling upgrade",
+		Status:           "scheduled",
+		AffectedMonitors: []string{"web"},
+		ScheduledStart:   "2026-12-10T04:00:00Z",
+		ScheduledEnd:     "2026-12-10T05:00:00Z",
+	})
+	if err != nil || mw.ID != "maint-1" {
+		t.Fatalf("CreateMaintenance: %v, %+v", err, mw)
+	}
+	gotMw, err := c.GetMaintenance(ctx, "maint-1")
+	if err != nil || gotMw.Title != "DB Upgrade" {
+		t.Fatalf("GetMaintenance: %v, %+v", err, gotMw)
+	}
+	if _, err := c.GetMaintenance(ctx, "missing"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("expected ErrNotFound for missing maintenance, got %v", err)
+	}
+	gotMw.Status = "in_progress"
+	upMw, err := c.UpdateMaintenance(ctx, *gotMw)
+	if err != nil || upMw.Status != "in_progress" {
+		t.Fatalf("UpdateMaintenance: %v, %+v", err, upMw)
+	}
+	if err := c.DeleteMaintenance(ctx, "maint-1"); err != nil {
+		t.Fatalf("DeleteMaintenance: %v", err)
+	}
+
+	// APIError handling
 	_, err = c.GetMonitor(ctx, "unknown-triggers-400")
 	var apiErr *APIError
 	if !errors.As(err, &apiErr) || apiErr.StatusCode != 400 || !strings.Contains(apiErr.Error(), "bad request") {
