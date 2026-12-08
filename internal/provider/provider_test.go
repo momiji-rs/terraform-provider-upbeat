@@ -23,18 +23,20 @@ var testAccProtoV6ProviderFactories = map[string]func() (tfprotov6.ProviderServe
 }
 
 type mockUpbeatServer struct {
-	server    *httptest.Server
-	mu        sync.Mutex
-	monitors  map[string]client.MonitorSpec
-	channels  map[string]client.NotificationChannel
-	incidents []client.Incident
+	server       *httptest.Server
+	mu           sync.Mutex
+	monitors     map[string]client.MonitorSpec
+	channels     map[string]client.NotificationChannel
+	maintenances map[string]client.MaintenanceWindow
+	incidents    []client.Incident
 }
 
 func startMockUpbeatServer(t *testing.T) *mockUpbeatServer {
 	t.Helper()
 	m := &mockUpbeatServer{
-		monitors: make(map[string]client.MonitorSpec),
-		channels: make(map[string]client.NotificationChannel),
+		monitors:     make(map[string]client.MonitorSpec),
+		channels:     make(map[string]client.NotificationChannel),
+		maintenances: make(map[string]client.MaintenanceWindow),
 	}
 	m.server = httptest.NewServer(http.HandlerFunc(m.handle))
 	t.Cleanup(m.server.Close)
@@ -49,6 +51,12 @@ func (m *mockUpbeatServer) DeleteMonitorExternal(id string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	delete(m.monitors, id)
+}
+
+func (m *mockUpbeatServer) DeleteMaintenanceExternal(id string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	delete(m.maintenances, id)
 }
 
 func (m *mockUpbeatServer) SetIncidents(incs []client.Incident) {
@@ -170,6 +178,59 @@ func (m *mockUpbeatServer) handle(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		_ = json.NewEncoder(w).Encode(out)
+
+	case r.URL.Path == "/api/v1/maintenances" && r.Method == http.MethodPost:
+		var mw client.MaintenanceWindow
+		if err := json.NewDecoder(r.Body).Decode(&mw); err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		if mw.AffectedMonitors == nil {
+			mw.AffectedMonitors = []string{}
+		}
+		if mw.CreatedAt == "" {
+			mw.CreatedAt = "2026-12-08T00:00:00Z"
+		}
+		mw.UpdatedAt = "2026-12-08T00:00:00Z"
+		m.maintenances[mw.ID] = mw
+		w.WriteHeader(http.StatusCreated)
+		_ = json.NewEncoder(w).Encode(mw)
+
+	case r.URL.Path == "/api/v1/maintenances" && r.Method == http.MethodGet:
+		out := make([]client.MaintenanceWindow, 0, len(m.maintenances))
+		for _, mw := range m.maintenances {
+			out = append(out, mw)
+		}
+		_ = json.NewEncoder(w).Encode(out)
+
+	case strings.HasPrefix(r.URL.Path, "/api/v1/maintenances/"):
+		id := strings.TrimPrefix(r.URL.Path, "/api/v1/maintenances/")
+		switch r.Method {
+		case http.MethodPut:
+			var mw client.MaintenanceWindow
+			if err := json.NewDecoder(r.Body).Decode(&mw); err != nil {
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			if mw.AffectedMonitors == nil {
+				mw.AffectedMonitors = []string{}
+			}
+			if existing, ok := m.maintenances[id]; ok && existing.CreatedAt != "" {
+				mw.CreatedAt = existing.CreatedAt
+			} else {
+				mw.CreatedAt = "2026-12-08T00:00:00Z"
+			}
+			mw.UpdatedAt = "2026-12-08T01:00:00Z"
+			m.maintenances[id] = mw
+			_ = json.NewEncoder(w).Encode(mw)
+		case http.MethodDelete:
+			if _, ok := m.maintenances[id]; !ok {
+				w.WriteHeader(http.StatusNotFound)
+				return
+			}
+			delete(m.maintenances, id)
+			w.WriteHeader(http.StatusNoContent)
+		}
 
 	default:
 		w.WriteHeader(http.StatusNotFound)

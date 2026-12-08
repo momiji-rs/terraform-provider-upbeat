@@ -152,6 +152,81 @@ resource "upbeat_monitor" "bad_tcp" {
 `,
 				ExpectError: regexp.MustCompile(`Missing TCP Port`),
 			},
+			{
+				Config: providerConfigBlock(srv.URL()) + `
+resource "upbeat_monitor" "bad_push" {
+  id          = "bad-push"
+  target_type = "push"
+}
+`,
+				ExpectError: regexp.MustCompile(`Missing Push Token`),
+			},
+			{
+				Config: providerConfigBlock(srv.URL()) + `
+resource "upbeat_monitor" "bad_push_url" {
+  id          = "bad-push-url"
+  target_type = "push"
+  push_token  = "tok-123"
+  url         = "https://example.com"
+}
+`,
+				ExpectError: regexp.MustCompile(`Conflicting HTTP Attribute`),
+			},
+		},
+	})
+}
+
+func TestAccMonitorResource_PushLifecycleAndImport(t *testing.T) {
+	srv := startMockUpbeatServer(t)
+
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{
+				Config: providerConfigBlock(srv.URL()) + `
+resource "upbeat_monitor" "backup" {
+  id               = "nightly-backup"
+  name             = "Nightly Backup"
+  group            = "jobs"
+  tags             = ["cron", "push"]
+  target_type      = "push"
+  push_token       = "cron-secret-v1"
+  grace_secs       = 120
+  interval_secs    = 86400
+  confirm_failures = 1
+}
+`,
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("upbeat_monitor.backup", "id", "nightly-backup"),
+					resource.TestCheckResourceAttr("upbeat_monitor.backup", "target_type", "push"),
+					resource.TestCheckResourceAttr("upbeat_monitor.backup", "push_token", "cron-secret-v1"),
+					resource.TestCheckResourceAttr("upbeat_monitor.backup", "grace_secs", "120"),
+				),
+			},
+			{
+				Config: providerConfigBlock(srv.URL()) + `
+resource "upbeat_monitor" "backup" {
+  id               = "nightly-backup"
+  name             = "Nightly Backup"
+  group            = "jobs"
+  tags             = ["cron", "push"]
+  target_type      = "push"
+  push_token       = "cron-secret-v2"
+  grace_secs       = 180
+  interval_secs    = 86400
+  confirm_failures = 1
+}
+`,
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("upbeat_monitor.backup", "push_token", "cron-secret-v2"),
+					resource.TestCheckResourceAttr("upbeat_monitor.backup", "grace_secs", "180"),
+				),
+			},
+			{
+				ResourceName:      "upbeat_monitor.backup",
+				ImportState:       true,
+				ImportStateVerify: true,
+			},
 		},
 	})
 }
