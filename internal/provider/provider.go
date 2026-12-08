@@ -114,6 +114,7 @@ func (p *UpbeatProvider) Resources(_ context.Context) []func() resource.Resource
 	return []func() resource.Resource{
 		NewMonitorResource,
 		NewNotificationChannelResource,
+		NewMaintenanceResource,
 	}
 }
 
@@ -121,5 +122,6 @@ func (p *UpbeatProvider) DataSources(_ context.Context) []func() datasource.Data
 	return []func() datasource.DataSource{
 		NewMonitorDataSource,
 		NewIncidentsDataSource,
+		NewMaintenancesDataSource,
 	}
 }

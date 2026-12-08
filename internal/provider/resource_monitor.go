@@ -59,6 +59,8 @@ type monitorResourceModel struct {
 	TLSWarnDays       types.Int64  `tfsdk:"tls_warn_days"`
 	Host              types.String `tfsdk:"host"`
 	Port              types.Int64  `tfsdk:"port"`
+	PushToken         types.String `tfsdk:"push_token"`
+	GraceSecs         types.Int64  `tfsdk:"grace_secs"`
 	IntervalSecs      types.Int64  `tfsdk:"interval_secs"`
 	RetryIntervalSecs types.Int64  `tfsdk:"retry_interval_secs"`
 	TimeoutMs         types.Int64  `tfsdk:"timeout_ms"`
@@ -100,9 +102,9 @@ func (r *MonitorResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				Default:             setdefault.StaticValue(types.SetValueMust(types.StringType, []attr.Value{})),
 			},
 			"target_type": schema.StringAttribute{
-				MarkdownDescription: "Probe type: `http` or `tcp`.",
+				MarkdownDescription: "Probe type: `http`, `tcp`, or `push`.",
 				Required:            true,
-				Validators:          []validator.String{stringvalidator.OneOf("http", "tcp")},
+				Validators:          []validator.String{stringvalidator.OneOf("http", "tcp", "push")},
 			},
 			"url": schema.StringAttribute{
 				MarkdownDescription: "Target HTTP(S) URL (required when `target_type = \"http\"`).",
@@ -167,6 +169,18 @@ func (r *MonitorResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				MarkdownDescription: "TCP target port (required when `target_type = \"tcp\"`).",
 				Optional:            true,
 				Validators:          []validator.Int64{int64validator.Between(1, 65535)},
+			},
+			"push_token": schema.StringAttribute{
+				MarkdownDescription: "Secret push token identifying a passive heartbeat monitor (required when `target_type = \"push\"`).",
+				Optional:            true,
+				Sensitive:           true,
+			},
+			"grace_secs": schema.Int64Attribute{
+				MarkdownDescription: "Extra grace seconds beyond `interval_secs` before marking a `push` monitor overdue.",
+				Optional:            true,
+				Computed:            true,
+				Default:             int64default.StaticInt64(60),
+				Validators:          []validator.Int64{int64validator.AtLeast(1)},
 			},
 			"interval_secs": schema.Int64Attribute{
 				MarkdownDescription: "Normal probe interval in seconds.",
@@ -261,6 +275,13 @@ func (r *MonitorResource) ValidateConfig(ctx context.Context, req resource.Valid
 				"`port` cannot be set when `target_type = \"http\"`.",
 			)
 		}
+		if !data.PushToken.IsNull() && !data.PushToken.IsUnknown() {
+			resp.Diagnostics.AddAttributeError(
+				path.Root("push_token"),
+				"Conflicting Push Attribute",
+				"`push_token` cannot be set when `target_type = \"http\"`.",
+			)
+		}
 		if !data.ExpectedStatusMin.IsNull() && !data.ExpectedStatusMin.IsUnknown() &&
 			!data.ExpectedStatusMax.IsNull() && !data.ExpectedStatusMax.IsUnknown() &&
 			data.ExpectedStatusMin.ValueInt64() > data.ExpectedStatusMax.ValueInt64() {
@@ -290,6 +311,42 @@ func (r *MonitorResource) ValidateConfig(ctx context.Context, req resource.Valid
 				path.Root("url"),
 				"Conflicting HTTP Attribute",
 				"`url` cannot be set when `target_type = \"tcp\"`.",
+			)
+		}
+		if !data.PushToken.IsNull() && !data.PushToken.IsUnknown() {
+			resp.Diagnostics.AddAttributeError(
+				path.Root("push_token"),
+				"Conflicting Push Attribute",
+				"`push_token` cannot be set when `target_type = \"tcp\"`.",
+			)
+		}
+	case "push":
+		if data.PushToken.IsNull() || (!data.PushToken.IsUnknown() && data.PushToken.ValueString() == "") {
+			resp.Diagnostics.AddAttributeError(
+				path.Root("push_token"),
+				"Missing Push Token",
+				"`push_token` is required when `target_type = \"push\"`.",
+			)
+		}
+		if !data.URL.IsNull() && !data.URL.IsUnknown() {
+			resp.Diagnostics.AddAttributeError(
+				path.Root("url"),
+				"Conflicting HTTP Attribute",
+				"`url` cannot be set when `target_type = \"push\"`.",
+			)
+		}
+		if !data.Host.IsNull() && !data.Host.IsUnknown() {
+			resp.Diagnostics.AddAttributeError(
+				path.Root("host"),
+				"Conflicting TCP Attribute",
+				"`host` cannot be set when `target_type = \"push\"`.",
+			)
+		}
+		if !data.Port.IsNull() && !data.Port.IsUnknown() {
+			resp.Diagnostics.AddAttributeError(
+				path.Root("port"),
+				"Conflicting TCP Attribute",
+				"`port` cannot be set when `target_type = \"push\"`.",
 			)
 		}
 	}
@@ -407,6 +464,12 @@ func monitorModelToSpec(ctx context.Context, m *monitorResourceModel) client.Mon
 			Host: m.Host.ValueString(),
 			Port: int64PtrOrNil(m.Port),
 		}
+	case "push":
+		target = client.MonitorTarget{
+			Type:      "push",
+			Token:     m.PushToken.ValueString(),
+			GraceSecs: int64PtrOrNil(m.GraceSecs),
+		}
 	}
 
 	return client.MonitorSpec{
@@ -472,11 +535,34 @@ func monitorSpecToModel(spec *client.MonitorSpec, m *monitorResourceModel) {
 		m.TLSWarnDays = types.Int64PointerValue(spec.Target.TLSWarnDays)
 		m.Host = types.StringNull()
 		m.Port = types.Int64Null()
+		m.PushToken = types.StringNull()
+		m.GraceSecs = types.Int64Value(60)
 	case "tcp":
 		m.Host = types.StringValue(spec.Target.Host)
 		m.Port = types.Int64PointerValue(spec.Target.Port)
 		m.URL = types.StringNull()
+		m.PushToken = types.StringNull()
+		m.GraceSecs = types.Int64Value(60)
 		// Preserve schema defaults so TCP configs never trigger spurious plan diffs.
+		m.Method = types.StringValue("GET")
+		m.Headers = types.MapValueMust(types.StringType, map[string]attr.Value{})
+		m.Body = types.StringNull()
+		m.ExpectedStatusMin = types.Int64Value(200)
+		m.ExpectedStatusMax = types.Int64Value(299)
+		m.FollowRedirects = types.BoolValue(true)
+		m.BodyContains = types.StringNull()
+		m.BodyNotContains = types.StringNull()
+		m.TLSWarnDays = types.Int64Null()
+	case "push":
+		m.PushToken = types.StringValue(spec.Target.Token)
+		if spec.Target.GraceSecs != nil {
+			m.GraceSecs = types.Int64Value(*spec.Target.GraceSecs)
+		} else {
+			m.GraceSecs = types.Int64Value(60)
+		}
+		m.URL = types.StringNull()
+		m.Host = types.StringNull()
+		m.Port = types.Int64Null()
 		m.Method = types.StringValue("GET")
 		m.Headers = types.MapValueMust(types.StringType, map[string]attr.Value{})
 		m.Body = types.StringNull()

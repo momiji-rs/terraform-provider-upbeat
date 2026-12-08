@@ -37,6 +37,8 @@ type incidentItemModel struct {
 	FailureCount types.Int64  `tfsdk:"failure_count"`
 	ErrorClass   types.String `tfsdk:"error_class"`
 	LastError    types.String `tfsdk:"last_error"`
+	Title        types.String `tfsdk:"title"`
+	Severity     types.String `tfsdk:"severity"`
 }
 
 func (d *IncidentsDataSource) Metadata(_ context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {
@@ -86,6 +88,14 @@ func (d *IncidentsDataSource) Schema(_ context.Context, _ datasource.SchemaReque
 						},
 						"last_error": schema.StringAttribute{
 							MarkdownDescription: "Most recent error message.",
+							Computed:            true,
+						},
+						"title": schema.StringAttribute{
+							MarkdownDescription: "Optional public incident title.",
+							Computed:            true,
+						},
+						"severity": schema.StringAttribute{
+							MarkdownDescription: "Optional incident severity (`minor`, `major`, `critical`).",
 							Computed:            true,
 						},
 					},
@@ -139,6 +149,8 @@ func (d *IncidentsDataSource) Read(ctx context.Context, req datasource.ReadReque
 			FailureCount: types.Int64Value(inc.FailureCount),
 			ErrorClass:   types.StringPointerValue(inc.ErrorClass),
 			LastError:    types.StringPointerValue(inc.LastError),
+			Title:        types.StringPointerValue(inc.Title),
+			Severity:     types.StringPointerValue(inc.Severity),
 		})
 	}
 

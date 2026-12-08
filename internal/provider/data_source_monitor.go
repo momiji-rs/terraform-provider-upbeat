@@ -49,7 +49,7 @@ func (d *MonitorDataSource) Schema(_ context.Context, _ datasource.SchemaRequest
 				Computed:            true,
 			},
 			"target_type": schema.StringAttribute{
-				MarkdownDescription: "Probe type (`http` or `tcp`).",
+				MarkdownDescription: "Probe type (`http`, `tcp`, or `push`).",
 				Computed:            true,
 			},
 			"url": schema.StringAttribute{
@@ -99,6 +99,15 @@ func (d *MonitorDataSource) Schema(_ context.Context, _ datasource.SchemaRequest
 			},
 			"port": schema.Int64Attribute{
 				MarkdownDescription: "TCP target port.",
+				Computed:            true,
+			},
+			"push_token": schema.StringAttribute{
+				MarkdownDescription: "Push heartbeat token.",
+				Computed:            true,
+				Sensitive:           true,
+			},
+			"grace_secs": schema.Int64Attribute{
+				MarkdownDescription: "Push heartbeat overdue grace period in seconds.",
 				Computed:            true,
 			},
 			"interval_secs": schema.Int64Attribute{
